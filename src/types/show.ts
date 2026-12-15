@@ -4,5 +4,6 @@ export interface Show {
   premiered: string | null
   summary: string | null
   officialSite: string | null
+  externals: { imdb: string | null }
   image: { medium: string; original: string } | null
 }

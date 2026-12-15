@@ -3,13 +3,20 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { tmdbEnabled } from '@/api/tmdb'
 import { useTranslatedText } from '@/hooks/useTranslatedText'
+import { useTmdbShow } from '@/hooks/useTmdbShow'
 import { getYear, htmlToText } from '@/lib/show'
 import type { Show } from '@/types/show'
 
 export function ShowCard({ show }: { show: Show }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const year = getYear(show.premiered)
+  const tmdb = useTmdbShow(show.externals.imdb)
+  // TMDB has proper Ukrainian titles. Without a TMDB key the browser translator is the fallback.
+  const { text: translatedName } = useTranslatedText(tmdbEnabled ? '' : show.name)
+  const isUkrainian = i18n.resolvedLanguage === 'uk'
+  const name = !isUkrainian ? show.name : tmdbEnabled ? (tmdb.ukrainianName ?? show.name) : translatedName
   const { text: summary, translating } = useTranslatedText(htmlToText(show.summary))
 
   return (
@@ -18,7 +25,7 @@ export function ShowCard({ show }: { show: Show }) {
         {show.image ? (
           <img
             src={show.image.medium}
-            alt={show.name}
+            alt={name}
             loading="lazy"
             className="size-full object-cover"
           />
@@ -30,7 +37,7 @@ export function ShowCard({ show }: { show: Show }) {
         )}
       </div>
       <CardHeader>
-        <CardTitle className="line-clamp-2">{show.name}</CardTitle>
+        <CardTitle className="line-clamp-2">{name}</CardTitle>
         {year && <Badge variant="secondary" className="w-fit">{year}</Badge>}
       </CardHeader>
       <CardContent className="relative flex-1" aria-busy={translating}>
@@ -48,16 +55,16 @@ export function ShowCard({ show }: { show: Show }) {
         )}
       </CardContent>
       <CardFooter>
-        {show.officialSite ? (
+        {tmdb.trailerUrl ? (
           <Button asChild variant="outline" size="sm">
-            <a href={show.officialSite} target="_blank" rel="noopener noreferrer">
+            <a href={tmdb.trailerUrl} target="_blank" rel="noopener noreferrer">
               {t('trailer')}
               <ExternalLink aria-hidden />
             </a>
           </Button>
         ) : (
           <Button variant="outline" size="sm" disabled>
-            {t('noTrailer')}
+            {tmdb.loading ? t('trailerLoading') : t('noTrailer')}
           </Button>
         )}
       </CardFooter>

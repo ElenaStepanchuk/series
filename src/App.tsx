@@ -1,14 +1,20 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { SearchInput } from '@/components/SearchInput'
+import { SearchResults } from '@/components/SearchResults'
 import { ShowGrid } from '@/components/ShowGrid'
 import { ShowGridSkeleton } from '@/components/ShowGridSkeleton'
 import { ShowsPagination } from '@/components/ShowsPagination'
+import { useSearchShows } from '@/hooks/useSearchShows'
 import { useShows } from '@/hooks/useShows'
 
 export default function App() {
   const { t } = useTranslation()
   const catalog = useShows()
+  const [query, setQuery] = useState('')
+  const search = useSearchShows(query, catalog.loadedShows)
 
   return (
     <div className="min-h-svh bg-linear-to-br from-primary/15 via-background to-accent/25 bg-fixed text-foreground">
@@ -19,23 +25,36 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8">
-        {catalog.error ? (
-          <ErrorAlert onRetry={catalog.retry} />
-        ) : catalog.loading ? (
-          <ShowGridSkeleton />
+        <SearchInput value={query} onChange={setQuery} />
+        {search.active ? (
+          search.error ? (
+            <ErrorAlert onRetry={search.retry} />
+          ) : search.loading ? (
+            <ShowGridSkeleton />
+          ) : (
+            <SearchResults key={search.resultKey} shows={search.shows} />
+          )
         ) : (
-          <ShowGrid shows={catalog.shows} />
-        )}
-        {!catalog.error && (
-          <ShowsPagination
-            page={catalog.page}
-            totalPages={catalog.totalPages}
-            hasPrevious={catalog.hasPrevious}
-            hasNext={catalog.hasNext}
-            disabled={catalog.loading}
-            onPrevious={catalog.goToPrevious}
-            onNext={catalog.goToNext}
-          />
+          <>
+            {catalog.error ? (
+              <ErrorAlert onRetry={catalog.retry} />
+            ) : catalog.loading ? (
+              <ShowGridSkeleton />
+            ) : (
+              <ShowGrid shows={catalog.shows} />
+            )}
+            {!catalog.error && (
+              <ShowsPagination
+                page={catalog.page}
+                totalPages={catalog.totalPages}
+                hasPrevious={catalog.hasPrevious}
+                hasNext={catalog.hasNext}
+                disabled={catalog.loading}
+                onPrevious={catalog.goToPrevious}
+                onNext={catalog.goToNext}
+              />
+            )}
+          </>
         )}
       </main>
     </div>
