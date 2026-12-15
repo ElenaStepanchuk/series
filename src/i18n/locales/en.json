@@ -1,0 +1,17 @@
+{
+  "appTitle": "Series Catalog",
+  "language": "Language",
+  "trailer": "Trailer",
+  "noTrailer": "No trailer",
+  "noDescription": "No description available.",
+  "noPoster": "No poster",
+  "loading": "Loading shows…",
+  "previous": "Previous",
+  "next": "Next",
+  "page": "Page {{page}}",
+  "pageOf": "Page {{page}} of {{total}}",
+  "errorTitle": "Could not load the shows",
+  "errorDescription": "Check your internet connection and try again.",
+  "retry": "Try again",
+  "translating": "Translating…"
+}
