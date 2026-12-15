@@ -1,0 +1,8 @@
+export interface Show {
+  id: number
+  name: string
+  premiered: string | null
+  summary: string | null
+  officialSite: string | null
+  image: { medium: string; original: string } | null
+}
