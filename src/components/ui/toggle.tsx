@@ -9,7 +9,8 @@ const toggleVariants = cva(
     variants: {
       variant: {
         default: "bg-transparent",
-        outline: "border border-input bg-transparent hover:bg-muted",
+        outline:
+          "border border-input bg-transparent hover:bg-muted data-[state=on]:border-[color-mix(in_oklab,var(--primary),white_40%)] data-[state=on]:bg-[color-mix(in_oklab,var(--primary),white_40%)] data-[state=on]:text-accent-foreground data-[state=on]:hover:bg-[color-mix(in_oklab,var(--primary),white_50%)] data-[state=on]:hover:text-accent-foreground",
       },
       size: {
         default:

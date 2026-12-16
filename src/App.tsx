@@ -7,6 +7,7 @@ import { SearchResults } from '@/components/SearchResults'
 import { ShowGrid } from '@/components/ShowGrid'
 import { ShowGridSkeleton } from '@/components/ShowGridSkeleton'
 import { ShowsPagination } from '@/components/ShowsPagination'
+import { ThemeSwitcher } from '@/components/ThemeSwitcher'
 import { useSearchShows } from '@/hooks/useSearchShows'
 import { useShows } from '@/hooks/useShows'
 
@@ -14,14 +15,17 @@ export default function App() {
   const { t } = useTranslation()
   const catalog = useShows()
   const [query, setQuery] = useState('')
-  const search = useSearchShows(query, catalog.loadedShows)
+  const search = useSearchShows(query, catalog)
 
   return (
     <div className="min-h-svh bg-linear-to-br from-primary/15 via-background to-accent/25 bg-fixed text-foreground">
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
           <h1 className="text-2xl font-semibold tracking-tight">{t('appTitle')}</h1>
-          <LanguageSwitcher />
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <ThemeSwitcher />
+          </div>
         </div>
       </header>
       <main className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8">

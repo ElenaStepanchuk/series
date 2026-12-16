@@ -20,7 +20,7 @@ export function ShowCard({ show }: { show: Show }) {
   const { text: summary, translating } = useTranslatedText(htmlToText(show.summary))
 
   return (
-    <Card className="h-full overflow-hidden pt-0">
+    <Card className="h-full overflow-hidden pt-0 transition-shadow duration-200 ease-out hover:shadow-xl dark:hover:shadow-[0_10px_30px_-5px_color-mix(in_oklab,var(--primary),transparent_60%)] motion-reduce:transition-none">
       <div className="aspect-[2/3] w-full bg-muted">
         {show.image ? (
           <img
@@ -38,7 +38,16 @@ export function ShowCard({ show }: { show: Show }) {
       </div>
       <CardHeader>
         <CardTitle className="line-clamp-2">{name}</CardTitle>
-        {year && <Badge variant="secondary" className="w-fit">{year}</Badge>}
+        {(year || show.genres.length > 0) && (
+          <div className="flex flex-wrap gap-1">
+            {year && <Badge variant="secondary">{year}</Badge>}
+            {show.genres.slice(0, 3).map((genre) => (
+              <Badge key={genre} variant="outline">
+                {t(`genres.${genre}`, { defaultValue: genre })}
+              </Badge>
+            ))}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="relative flex-1" aria-busy={translating}>
         <p className="line-clamp-4 text-sm text-muted-foreground">

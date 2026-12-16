@@ -30,7 +30,6 @@ export async function searchShows(query: string, signal?: AbortSignal): Promise<
   return results.map((result) => result.show)
 }
 
-/** Finds a TVMaze show by IMDb id, or null if there is none. */
 export async function lookupShowByImdb(imdbId: string, signal?: AbortSignal): Promise<Show | null> {
   const response = await fetch(`${API_URL}/lookup/shows?imdb=${encodeURIComponent(imdbId)}`, {
     signal,

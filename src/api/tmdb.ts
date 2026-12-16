@@ -13,7 +13,6 @@ interface TmdbVideo {
 export interface TmdbShowInfo {
   /** Ukrainian title from TMDB, or null if TMDB has none (it then returns the original title). */
   ukrainianName: string | null
-  /** YouTube trailer URL, or null. */
   trailerUrl: string | null
 }
 
@@ -56,9 +55,23 @@ export async function fetchShowInfo(imdbId: string, signal?: AbortSignal): Promi
   }
 }
 
+const ukrainianNames = new Map<string, string | null>()
+
+/** Ukrainian title of a show by IMDb id, or null. One request per show, cached. */
+export async function fetchUkrainianName(imdbId: string, signal?: AbortSignal): Promise<string | null> {
+  const cached = ukrainianNames.get(imdbId)
+  if (cached !== undefined) return cached
+  const found = await getJson<{ tv_results: { name: string }[] }>(
+    `/find/${encodeURIComponent(imdbId)}?external_source=imdb_id&language=uk-UA`,
+    signal,
+  )
+  const name = ukrainianOrNull(found.tv_results[0]?.name)
+  ukrainianNames.set(imdbId, name)
+  return name
+}
+
 export interface TmdbSearchHit {
   id: number
-  /** Ukrainian title, or null if TMDB has none. */
   ukrainianName: string | null
 }
 
@@ -73,7 +86,6 @@ export async function searchTmdbShows(query: string, signal?: AbortSignal): Prom
     .map((hit) => ({ id: hit.id, ukrainianName: ukrainianOrNull(hit.name) }))
 }
 
-/** IMDb id of a TMDB show, or null. */
 export async function fetchImdbId(tmdbId: number, signal?: AbortSignal): Promise<string | null> {
   const ids = await getJson<{ imdb_id: string | null }>(`/tv/${tmdbId}/external_ids`, signal)
   return ids.imdb_id || null
