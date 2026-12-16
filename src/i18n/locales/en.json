@@ -1,6 +1,9 @@
 {
   "appTitle": "Series Catalog",
   "language": "Language",
+  "theme": "Theme",
+  "themeLight": "Light theme",
+  "themeDark": "Dark theme",
   "trailer": "Trailer",
   "noTrailer": "No trailer",
   "trailerLoading": "Loading trailer…",
@@ -15,9 +18,9 @@
   "errorDescription": "Check your internet connection and try again.",
   "retry": "Try again",
   "translating": "Translating…",
-  "searchLabel": "Search shows by name",
-  "searchPlaceholder": "Search by show name…",
+  "searchLabel": "Search shows by name or genre",
+  "searchPlaceholder": "Search by name or genre…",
   "clearSearch": "Clear search",
   "noResults": "Nothing found",
-  "noResultsHint": "No show matches this name. Try a different spelling."
+  "noResultsHint": "No show matches this name or genre. Try a different spelling."
 }

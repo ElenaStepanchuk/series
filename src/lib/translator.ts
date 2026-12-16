@@ -45,7 +45,6 @@ function createTranslation(languagePair: LanguagePair) {
     return translatorPromise
   }
 
-  /** Translates text, or returns null if translation is not possible. */
   async function translate(text: string): Promise<string | null> {
     const cached = cache.get(text)
     if (cached !== undefined) return cached
