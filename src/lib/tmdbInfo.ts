@@ -133,6 +133,41 @@ export function lookupKeyOf(show: {
   return lookup.imdb || lookup.tvdb || lookup.year ? JSON.stringify(lookup) : null
 }
 
+export interface ShowFinders<T> {
+  byImdb: (imdb: string) => Promise<T | undefined>
+  byTvdb: (tvdb: number) => Promise<T | undefined>
+  byName: (name: string, year: string) => Promise<T | null | undefined>
+}
+
+/**
+ * Finds a show: by the IMDb id, then the TheTVDB id, then the name and the year. A step that
+ * fails does not stop the next ones. If nothing is found and a step failed, the result is
+ * `incomplete`: the show may be there, so "not found" must not be cached. A cancelled request is
+ * rethrown.
+ */
+export async function findShow<T>(
+  lookup: TmdbLookup,
+  finders: ShowFinders<T>,
+  signal?: AbortSignal,
+): Promise<{ show: T | null; incomplete: boolean }> {
+  let failed = false
+  const attempt = async <R>(step: () => Promise<R>): Promise<R | undefined> => {
+    try {
+      return await step()
+    } catch (error) {
+      if (signal?.aborted) throw error
+      failed = true
+      return undefined
+    }
+  }
+  const { imdb, tvdb, name, year } = lookup
+  let show: T | null | undefined
+  if (imdb) show = await attempt(() => finders.byImdb(imdb))
+  if (!show && tvdb) show = await attempt(() => finders.byTvdb(tvdb))
+  if (!show && year) show = await attempt(() => finders.byName(name, year))
+  return show ? { show, incomplete: false } : { show: null, incomplete: failed }
+}
+
 const normalized = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 /**
