@@ -1,6 +1,7 @@
 import { within, withTimeout } from '@/lib/request'
 import {
   cyrillicOrNull,
+  findShow,
   loadTrailer,
   matchByName,
   pickUkrainianOverview,
@@ -89,19 +90,24 @@ async function findByExternalId(
  */
 export async function fetchShowInfo(key: string, signal?: AbortSignal): Promise<TmdbShowInfo> {
   const lookup = JSON.parse(key) as TmdbLookup
-  let tv: TmdbShow | null | undefined
-  if (lookup.imdb) tv = await findByExternalId(lookup.imdb, 'imdb_id', signal)
-  if (!tv && lookup.tvdb) tv = await findByExternalId(lookup.tvdb, 'tvdb_id', signal)
-  if (!tv && lookup.year) {
-    const { results } = await getJson<{ results: TmdbShow[] }>(
-      `/search/tv?query=${encodeURIComponent(lookup.name)}&first_air_date_year=${lookup.year}`,
-      signal,
-    )
-    tv = matchByName(results, lookup.name, lookup.year)
-  }
-  if (!tv) return { tmdbId: null }
-  titles.set(tv.id, tv)
-  return { tmdbId: tv.id }
+  const { show, incomplete } = await findShow<TmdbShow>(
+    lookup,
+    {
+      byImdb: (imdb) => findByExternalId(imdb, 'imdb_id', signal),
+      byTvdb: (tvdb) => findByExternalId(tvdb, 'tvdb_id', signal),
+      byName: async (name, year) => {
+        const { results } = await getJson<{ results: TmdbShow[] }>(
+          `/search/tv?query=${encodeURIComponent(name)}&first_air_date_year=${year}`,
+          signal,
+        )
+        return matchByName(results, name, year)
+      },
+    },
+    signal,
+  )
+  if (!show) return incomplete ? { tmdbId: null, incomplete } : { tmdbId: null }
+  titles.set(show.id, show)
+  return { tmdbId: show.id }
 }
 
 export async function fetchShowName(tmdbId: number): Promise<TmdbShowName> {

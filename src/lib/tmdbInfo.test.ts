@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   cyrillicOrNull,
+  findShow,
   isOverviewPending,
   keepKnown,
   loadTrailer,
@@ -128,4 +129,41 @@ test('a search hit is taken only if the name and the year are the same', () => {
   assert.equal(matchByName(hits, 'Show', '2019')?.id, 2)
   assert.equal(matchByName(hits, 'Show', '2020'), null)
   assert.equal(matchByName(hits, '!!!', '2024'), null)
+})
+
+const FULL_LOOKUP = { imdb: 'tt1', tvdb: 2, name: 'Show', year: '2024' }
+const fails = () => Promise.reject(new Error('timeout'))
+const finds = (id: number) => () => Promise.resolve({ id })
+const nothing = () => Promise.resolve(undefined)
+
+test('a failing IMDb lookup does not stop the TheTVDB and name lookups', async () => {
+  const byTvdb = await findShow(FULL_LOOKUP, { byImdb: fails, byTvdb: finds(7), byName: nothing })
+  assert.deepEqual(byTvdb, { show: { id: 7 }, incomplete: false })
+
+  const byName = await findShow(FULL_LOOKUP, { byImdb: fails, byTvdb: nothing, byName: finds(8) })
+  assert.deepEqual(byName, { show: { id: 8 }, incomplete: false })
+})
+
+test('not found after a failed step is incomplete, not found at all is final', async () => {
+  const failed = await findShow(FULL_LOOKUP, { byImdb: fails, byTvdb: nothing, byName: nothing })
+  assert.deepEqual(failed, { show: null, incomplete: true })
+
+  const clean = await findShow(FULL_LOOKUP, { byImdb: nothing, byTvdb: nothing, byName: nothing })
+  assert.deepEqual(clean, { show: null, incomplete: false })
+})
+
+test('a step is skipped if the show has no such id, and a cancelled request is rethrown', async () => {
+  const unused = () => Promise.reject(new Error('must not be called'))
+  const byName = await findShow(
+    { imdb: null, tvdb: null, name: 'Show', year: '2024' },
+    { byImdb: unused, byTvdb: unused, byName: finds(9) },
+  )
+  assert.deepEqual(byName, { show: { id: 9 }, incomplete: false })
+
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(
+    findShow(FULL_LOOKUP, { byImdb: fails, byTvdb: finds(7), byName: nothing }, controller.signal),
+    /timeout/,
+  )
 })
