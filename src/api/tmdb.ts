@@ -2,8 +2,10 @@ import { within, withTimeout } from '@/lib/request'
 import {
   cyrillicOrNull,
   loadTrailer,
+  matchByName,
   pickUkrainianOverview,
   resolveUkrainianName,
+  type TmdbLookup,
   type TmdbTitle,
   type TmdbTranslation,
   type TmdbVideo,
@@ -62,21 +64,41 @@ function fetchTranslations(tmdbId: number): Promise<TmdbTranslation[]> {
   return lookup
 }
 
-type TmdbShow = TmdbTitle & { id: number }
+type TmdbShow = TmdbTitle & { id: number; first_air_date?: string }
 
 /** Titles of the shows found by `fetchShowInfo`, for `fetchShowName`. */
 const titles = new Map<number, TmdbTitle>()
 
-/**
- * Finds the TMDB id of a show by IMDb id (TVMaze `externals.imdb`), or null if TMDB does not
- * know the show. The title is resolved separately, so that it does not hold back the id.
- */
-export async function fetchShowInfo(imdbId: string, signal?: AbortSignal): Promise<TmdbShowInfo> {
+/** The first TV result of `/find` by an external id, or undefined. */
+async function findByExternalId(
+  id: string | number,
+  source: 'imdb_id' | 'tvdb_id',
+  signal?: AbortSignal,
+): Promise<TmdbShow | undefined> {
   const found = await getJson<{ tv_results: TmdbShow[] }>(
-    `/find/${encodeURIComponent(imdbId)}?external_source=imdb_id&language=uk-UA`,
+    `/find/${encodeURIComponent(id)}?external_source=${source}&language=uk-UA`,
     signal,
   )
-  const tv = found.tv_results[0]
+  return found.tv_results[0]
+}
+
+/**
+ * Finds the TMDB id of a show, or null if TMDB does not know the show. `key` is from
+ * `lookupKeyOf`: the IMDb id is tried, then the TheTVDB id, then the name with the premiere year.
+ * The title is resolved separately, so that it does not hold back the id.
+ */
+export async function fetchShowInfo(key: string, signal?: AbortSignal): Promise<TmdbShowInfo> {
+  const lookup = JSON.parse(key) as TmdbLookup
+  let tv: TmdbShow | null | undefined
+  if (lookup.imdb) tv = await findByExternalId(lookup.imdb, 'imdb_id', signal)
+  if (!tv && lookup.tvdb) tv = await findByExternalId(lookup.tvdb, 'tvdb_id', signal)
+  if (!tv && lookup.year) {
+    const { results } = await getJson<{ results: TmdbShow[] }>(
+      `/search/tv?query=${encodeURIComponent(lookup.name)}&first_air_date_year=${lookup.year}`,
+      signal,
+    )
+    tv = matchByName(results, lookup.name, lookup.year)
+  }
   if (!tv) return { tmdbId: null }
   titles.set(tv.id, tv)
   return { tmdbId: tv.id }

@@ -62,16 +62,16 @@ function useLookup<K, T extends { incomplete?: boolean }>(
 }
 
 /**
- * TMDB data of a show by IMDb id. The title and the trailer are loaded separately after the id,
+ * TMDB data of a show by its lookup key (`lookupKeyOf`). The title and the trailer are loaded separately after the id,
  * so that neither holds back the other. `lookupLoading` is true while the id is loading,
  * `loading` while the id or the trailer is. A failed request is not repeated by itself: `retry`
  * asks once more, and does nothing if everything succeeded or is still running.
  */
-export function useTmdbShow(imdbId: string | null) {
+export function useTmdbShow(lookupKey: string | null) {
   const [attempt, setAttempt] = useState(0)
   const info = useLookup(
     infoCache,
-    tmdbEnabled ? imdbId : null,
+    tmdbEnabled ? lookupKey : null,
     fetchShowInfo,
     FAILED_INFO,
     attempt,
