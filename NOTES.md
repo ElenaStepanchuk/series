@@ -1,5 +1,6 @@
 # NOTES
 
+Deployed site (GitHub Pages): https://elenastepanchuk.github.io/series/
 
 ## Feature 1
 

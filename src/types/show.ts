@@ -6,7 +6,7 @@ export interface Show {
   /** English TVMaze genre names, e.g. "Drama". */
   genres: string[]
   officialSite: string | null
-  externals: { imdb: string | null }
+  externals: { imdb: string | null; thetvdb: number | null }
   image: { medium: string; original: string } | null
 }
 

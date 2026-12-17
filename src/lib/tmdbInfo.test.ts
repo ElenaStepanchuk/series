@@ -5,6 +5,8 @@ import {
   isOverviewPending,
   keepKnown,
   loadTrailer,
+  lookupKeyOf,
+  matchByName,
   pickUkrainianOverview,
   resolveUkrainianName,
 } from './tmdbInfo.ts'
@@ -92,4 +94,38 @@ test('an original title with non-Ukrainian letters is not taken as Ukrainian', a
 test('a search hit keeps its Cyrillic name for ranking', () => {
   assert.equal(cyrillicOrNull('Мажор'), 'Мажор')
   assert.equal(cyrillicOrNull('Under the Dome'), null)
+})
+
+const lookupShow = (imdb: string | null, thetvdb: number | null, premiered: string | null) => ({
+  name: 'Show',
+  premiered,
+  externals: { imdb, thetvdb },
+})
+
+test('a show is looked up by id first and by name and year only if it has no id', () => {
+  assert.deepEqual(JSON.parse(lookupKeyOf(lookupShow('tt1', 2, '2024-05-01'))!), {
+    imdb: 'tt1',
+    tvdb: 2,
+    name: 'Show',
+    year: '2024',
+  })
+  assert.equal(JSON.parse(lookupKeyOf(lookupShow(null, null, '2024-05-01'))!).year, '2024')
+})
+
+test('a show with no id and no premiere date is not looked up', () => {
+  assert.equal(lookupKeyOf(lookupShow(null, null, null)), null)
+  assert.notEqual(lookupKeyOf(lookupShow('tt1', null, null)), null)
+})
+
+test('a search hit is taken only if the name and the year are the same', () => {
+  const hits = [
+    { id: 1, name: 'The Show Returns', original_name: 'The Show Returns', first_air_date: '2024-01-01' },
+    { id: 2, name: 'Show', original_name: 'Show', first_air_date: '2019-01-01' },
+    { id: 3, name: 'Шоу', original_name: 'SHOW!', first_air_date: '2024-03-02' },
+  ]
+
+  assert.equal(matchByName(hits, 'Show', '2024')?.id, 3)
+  assert.equal(matchByName(hits, 'Show', '2019')?.id, 2)
+  assert.equal(matchByName(hits, 'Show', '2020'), null)
+  assert.equal(matchByName(hits, '!!!', '2024'), null)
 })

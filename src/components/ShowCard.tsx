@@ -8,12 +8,13 @@ import { tmdbEnabled } from '@/api/tmdb'
 import { useTranslatedText } from '@/hooks/useTranslatedText'
 import { useTmdbShow } from '@/hooks/useTmdbShow'
 import { getYear, htmlToText } from '@/lib/show'
+import { lookupKeyOf } from '@/lib/tmdbInfo'
 import type { Show } from '@/types/show'
 
 export function ShowCard({ show }: { show: Show }) {
   const { t, i18n } = useTranslation()
   const year = getYear(show.premiered)
-  const tmdb = useTmdbShow(show.externals.imdb)
+  const tmdb = useTmdbShow(lookupKeyOf(show))
   // TMDB has proper Ukrainian titles. Without a TMDB key the browser translator is the fallback.
   const { text: translatedName } = useTranslatedText(tmdbEnabled ? '' : show.name)
   const isUkrainian = i18n.resolvedLanguage === 'uk'

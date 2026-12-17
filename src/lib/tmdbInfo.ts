@@ -105,3 +105,52 @@ export function pickUkrainianOverview(translations: TmdbTranslation[]): string |
   const ukrainian = translations.find((translation) => translation.iso_639_1 === 'uk')
   return ukrainian?.data.overview?.trim() || null
 }
+
+/** What identifies a TVMaze show for TMDB. */
+export interface TmdbLookup {
+  imdb: string | null
+  tvdb: number | null
+  name: string
+  /** Year of the premiere: a search by name needs it. */
+  year: string | null
+}
+
+/**
+ * The key of a TMDB lookup of a show, or null if there is nothing to look up by. The id is tried
+ * first (IMDb, then TheTVDB). Many new shows have neither, then the name and the year are used.
+ */
+export function lookupKeyOf(show: {
+  name: string
+  premiered: string | null
+  externals: { imdb: string | null; thetvdb?: number | null }
+}): string | null {
+  const lookup: TmdbLookup = {
+    imdb: show.externals.imdb || null,
+    tvdb: show.externals.thetvdb ?? null,
+    name: show.name,
+    year: show.premiered?.slice(0, 4) || null,
+  }
+  return lookup.imdb || lookup.tvdb || lookup.year ? JSON.stringify(lookup) : null
+}
+
+const normalized = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/**
+ * The TMDB show that is certainly the same as the TVMaze one: its title or original title is
+ * the same and it premiered in the same year. A different show with a similar name is not taken.
+ */
+export function matchByName<T extends { name: string; original_name: string; first_air_date?: string }>(
+  hits: T[],
+  name: string,
+  year: string,
+): T | null {
+  const wanted = normalized(name)
+  if (!wanted) return null
+  return (
+    hits.find(
+      (hit) =>
+        hit.first_air_date?.slice(0, 4) === year &&
+        [hit.name, hit.original_name].some((title) => normalized(title) === wanted),
+    ) ?? null
+  )
+}
