@@ -1,19 +1,38 @@
+import { within, withTimeout } from '@/lib/request'
+import {
+  cyrillicOrNull,
+  loadTrailer,
+  pickUkrainianOverview,
+  resolveUkrainianName,
+  type TmdbTitle,
+  type TmdbTranslation,
+  type TmdbVideo,
+} from '@/lib/tmdbInfo'
+
 const API_URL = 'https://api.themoviedb.org/3'
 const API_KEY = import.meta.env.VITE_TMDB_API_KEY as string | undefined
-const CYRILLIC = /[Ѐ-ӿ]/
-
-interface TmdbVideo {
-  key: string
-  site: string
-  type: string
-  official: boolean
-  published_at: string
-}
+/** After this the request fails and the fallback is used, e.g. the browser translator. */
+const TIMEOUT_MS = 8000
+/** Sorting does not wait longer for a title: the request goes on and fills the cache. */
+const SORT_TRANSLATIONS_TIMEOUT_MS = 2000
 
 export interface TmdbShowInfo {
-  /** Ukrainian title from TMDB, or null if TMDB has none (it then returns the original title). */
+  tmdbId: number | null
+  /** The lookup failed: do not cache the result. */
+  incomplete?: boolean
+}
+
+export interface TmdbShowName {
+  /** Ukrainian title from TMDB, or null if TMDB has none. */
   ukrainianName: string | null
+  /** The request failed: do not cache the result. */
+  incomplete?: boolean
+}
+
+export interface TmdbTrailer {
   trailerUrl: string | null
+  /** The request failed: do not cache the result. */
+  incomplete?: boolean
 }
 
 /** True when a TMDB API key is configured (VITE_TMDB_API_KEY). Without it TMDB is not used. */
@@ -21,38 +40,63 @@ export const tmdbEnabled = Boolean(API_KEY)
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const separator = path.includes('?') ? '&' : '?'
-  const response = await fetch(`${API_URL}${path}${separator}api_key=${API_KEY}`, { signal })
+  const response = await fetch(`${API_URL}${path}${separator}api_key=${API_KEY}`, {
+    signal: withTimeout(TIMEOUT_MS, signal),
+  })
   if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`)
   return (await response.json()) as T
 }
 
-/** TMDB answers with the original or English title when a Ukrainian one is missing: keep only Cyrillic names. */
-function ukrainianOrNull(name: string | undefined): string | null {
-  return name && CYRILLIC.test(name) ? name : null
+const translationsCache = new Map<number, Promise<TmdbTranslation[]>>()
+
+/** All translations of a show, cached: the title and the description both come from here. */
+function fetchTranslations(tmdbId: number): Promise<TmdbTranslation[]> {
+  let lookup = translationsCache.get(tmdbId)
+  if (!lookup) {
+    lookup = getJson<{ translations: TmdbTranslation[] }>(`/tv/${tmdbId}/translations`).then(
+      (response) => response.translations,
+    )
+    translationsCache.set(tmdbId, lookup)
+    lookup.catch(() => translationsCache.delete(tmdbId))
+  }
+  return lookup
 }
 
+type TmdbShow = TmdbTitle & { id: number }
+
+/** Titles of the shows found by `fetchShowInfo`, for `fetchShowName`. */
+const titles = new Map<number, TmdbTitle>()
+
 /**
- * Finds a show in TMDB by IMDb id (TVMaze `externals.imdb`) and returns its Ukrainian title and
- * YouTube trailer. Both are null when TMDB does not know the show or has no such data.
+ * Finds the TMDB id of a show by IMDb id (TVMaze `externals.imdb`), or null if TMDB does not
+ * know the show. The title is resolved separately, so that it does not hold back the id.
  */
 export async function fetchShowInfo(imdbId: string, signal?: AbortSignal): Promise<TmdbShowInfo> {
-  const found = await getJson<{ tv_results: { id: number; name: string }[] }>(
+  const found = await getJson<{ tv_results: TmdbShow[] }>(
     `/find/${encodeURIComponent(imdbId)}?external_source=imdb_id&language=uk-UA`,
     signal,
   )
   const tv = found.tv_results[0]
-  if (!tv) return { ukrainianName: null, trailerUrl: null }
-  const { results } = await getJson<{ results: TmdbVideo[] }>(`/tv/${tv.id}/videos`, signal)
-  const trailer = results
-    .filter((video) => video.site === 'YouTube' && video.type === 'Trailer')
-    .sort(
-      (a, b) =>
-        Number(b.official) - Number(a.official) || b.published_at.localeCompare(a.published_at),
-    )[0]
-  return {
-    ukrainianName: ukrainianOrNull(tv.name),
-    trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
-  }
+  if (!tv) return { tmdbId: null }
+  titles.set(tv.id, tv)
+  return { tmdbId: tv.id }
+}
+
+export async function fetchShowName(tmdbId: number): Promise<TmdbShowName> {
+  const title = titles.get(tmdbId)
+  if (!title) return { ukrainianName: null }
+  return resolveUkrainianName(title, () => fetchTranslations(tmdbId))
+}
+
+export function fetchTrailer(tmdbId: number): Promise<TmdbTrailer> {
+  return loadTrailer(async () => {
+    const videos = await getJson<{ results: TmdbVideo[] }>(`/tv/${tmdbId}/videos`)
+    return videos.results
+  })
+}
+
+export async function fetchUkrainianOverview(tmdbId: number): Promise<string | null> {
+  return pickUkrainianOverview(await fetchTranslations(tmdbId))
 }
 
 const ukrainianNames = new Map<string, string | null>()
@@ -61,29 +105,35 @@ const ukrainianNames = new Map<string, string | null>()
 export async function fetchUkrainianName(imdbId: string, signal?: AbortSignal): Promise<string | null> {
   const cached = ukrainianNames.get(imdbId)
   if (cached !== undefined) return cached
-  const found = await getJson<{ tv_results: { name: string }[] }>(
+  const found = await getJson<{ tv_results: TmdbShow[] }>(
     `/find/${encodeURIComponent(imdbId)}?external_source=imdb_id&language=uk-UA`,
     signal,
   )
-  const name = ukrainianOrNull(found.tv_results[0]?.name)
-  ukrainianNames.set(imdbId, name)
-  return name
+  const tv = found.tv_results[0]
+  if (!tv) {
+    ukrainianNames.set(imdbId, null)
+    return null
+  }
+  const { ukrainianName, incomplete } = await resolveUkrainianName(tv, () =>
+    within(fetchTranslations(tv.id), SORT_TRANSLATIONS_TIMEOUT_MS),
+  )
+  if (!incomplete) ukrainianNames.set(imdbId, ukrainianName)
+  return ukrainianName
 }
 
 export interface TmdbSearchHit {
   id: number
-  ukrainianName: string | null
+  /** The name the search matched, if Cyrillic. For ranking only: it may not be Ukrainian. */
+  matchedName: string | null
 }
 
 /** Searches TMDB shows by a (Ukrainian) name. TMDB also matches translated titles. Top 10 hits. */
 export async function searchTmdbShows(query: string, signal?: AbortSignal): Promise<TmdbSearchHit[]> {
-  const { results } = await getJson<{ results: { id: number; name: string }[] }>(
+  const { results } = await getJson<{ results: TmdbShow[] }>(
     `/search/tv?query=${encodeURIComponent(query)}&language=uk-UA`,
     signal,
   )
-  return results
-    .slice(0, 10)
-    .map((hit) => ({ id: hit.id, ukrainianName: ukrainianOrNull(hit.name) }))
+  return results.slice(0, 10).map((hit) => ({ id: hit.id, matchedName: cyrillicOrNull(hit.name) }))
 }
 
 export async function fetchImdbId(tmdbId: number, signal?: AbortSignal): Promise<string | null> {

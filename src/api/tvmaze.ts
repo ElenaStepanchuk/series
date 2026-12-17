@@ -1,6 +1,8 @@
-import type { Show } from '@/types/show'
+import { withTimeout } from '@/lib/request'
+import type { RawShowDetails, Show } from '@/types/show'
 
 const API_URL = 'https://api.tvmaze.com'
+const DETAILS_TIMEOUT_MS = 8000
 
 /**
  * Fetches one page of the TVMaze show index (up to 250 shows).
@@ -39,6 +41,21 @@ export async function lookupShowByImdb(imdbId: string, signal?: AbortSignal): Pr
     throw new Error(`TVMaze lookup failed: ${response.status}`)
   }
   return (await response.json()) as Show
+}
+
+export async function fetchShowDetails(
+  id: number,
+  signal?: AbortSignal,
+): Promise<RawShowDetails | null> {
+  const response = await fetch(
+    `${API_URL}/shows/${id}?embed[]=cast&embed[]=crew&embed[]=seasons`,
+    { signal: withTimeout(DETAILS_TIMEOUT_MS, signal) },
+  )
+  if (response.status === 404) return null
+  if (!response.ok) {
+    throw new Error(`TVMaze request failed: ${response.status}`)
+  }
+  return (await response.json()) as RawShowDetails
 }
 
 async function showsPageExists(page: number, signal?: AbortSignal): Promise<boolean> {

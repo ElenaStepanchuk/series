@@ -1,40 +1,106 @@
 import { useEffect, useState } from 'react'
-import { fetchShowInfo, tmdbEnabled, type TmdbShowInfo } from '@/api/tmdb'
+import {
+  fetchShowInfo,
+  fetchShowName,
+  fetchTrailer,
+  tmdbEnabled,
+  type TmdbShowInfo,
+  type TmdbShowName,
+  type TmdbTrailer,
+} from '@/api/tmdb'
+import { keepKnown } from '@/lib/tmdbInfo'
 
-const cache = new Map<string, Promise<TmdbShowInfo>>()
+const infoCache = new Map<string, Promise<TmdbShowInfo>>()
+const nameCache = new Map<number, Promise<TmdbShowName>>()
+const trailerCache = new Map<number, Promise<TmdbTrailer>>()
+
+const FAILED_INFO: TmdbShowInfo = { tmdbId: null, incomplete: true }
+const FAILED_NAME: TmdbShowName = { ukrainianName: null, incomplete: true }
+const FAILED_TRAILER: TmdbTrailer = { trailerUrl: null, incomplete: true }
 
 /**
- * Looks up TMDB data (Ukrainian title, trailer URL) of a show by IMDb id. `loading` is true
- * while the lookup runs. Fields are null if TMDB has no data or the lookup failed.
- * Results are cached per IMDb id.
+ * A lookup cached per key; incomplete results are not cached. `attempt` asks again, and the
+ * data of the previous attempt stays while that runs. Nothing is requested for a null key.
  */
-export function useTmdbShow(imdbId: string | null): TmdbShowInfo & { loading: boolean } {
-  const [result, setResult] = useState<{ imdbId: string; info: TmdbShowInfo } | null>(null)
-  const enabled = tmdbEnabled && imdbId !== null
+function useLookup<K, T extends { incomplete?: boolean }>(
+  cache: Map<K, Promise<T>>,
+  key: K | null,
+  load: (key: K) => Promise<T>,
+  failed: T,
+  attempt: number,
+): { data: T | null; loading: boolean } {
+  const [result, setResult] = useState<{ key: K; attempt: number; data: T } | null>(null)
 
   useEffect(() => {
-    if (!enabled) return
+    if (key === null) return
     let cancelled = false
-    let lookup = cache.get(imdbId)
+    let lookup = cache.get(key)
     if (!lookup) {
-      lookup = fetchShowInfo(imdbId).catch(() => {
-        cache.delete(imdbId)
-        return { ukrainianName: null, trailerUrl: null }
-      })
-      cache.set(imdbId, lookup)
+      lookup = load(key)
+        .catch(() => failed)
+        .then((data) => {
+          if (data.incomplete) cache.delete(key)
+          return data
+        })
+      cache.set(key, lookup)
     }
-    void lookup.then((info) => {
-      if (!cancelled) setResult({ imdbId, info })
+    void lookup.then((data) => {
+      if (cancelled) return
+      setResult((previous) => ({
+        key,
+        attempt,
+        data: keepKnown(previous?.key === key ? previous.data : null, data),
+      }))
     })
     return () => {
       cancelled = true
     }
-  }, [enabled, imdbId])
+  }, [cache, key, load, failed, attempt])
 
-  const done = result?.imdbId === imdbId
+  const data = key !== null && result?.key === key ? result.data : null
+  return { data, loading: key !== null && (data === null || result?.attempt !== attempt) }
+}
+
+/**
+ * TMDB data of a show by IMDb id. The title and the trailer are loaded separately after the id,
+ * so that neither holds back the other. `lookupLoading` is true while the id is loading,
+ * `loading` while the id or the trailer is. A failed request is not repeated by itself: `retry`
+ * asks once more, and does nothing if everything succeeded or is still running.
+ */
+export function useTmdbShow(imdbId: string | null) {
+  const [attempt, setAttempt] = useState(0)
+  const info = useLookup(
+    infoCache,
+    tmdbEnabled ? imdbId : null,
+    fetchShowInfo,
+    FAILED_INFO,
+    attempt,
+  )
+  const name = useLookup(
+    nameCache,
+    info.data?.tmdbId ?? null,
+    fetchShowName,
+    FAILED_NAME,
+    attempt,
+  )
+  const trailer = useLookup(
+    trailerCache,
+    info.data?.tmdbId ?? null,
+    fetchTrailer,
+    FAILED_TRAILER,
+    attempt,
+  )
+  const loading = info.loading || trailer.loading
+
   return {
-    ukrainianName: enabled && done ? result.info.ukrainianName : null,
-    trailerUrl: enabled && done ? result.info.trailerUrl : null,
-    loading: enabled && !done,
+    ukrainianName: name.data?.ukrainianName ?? null,
+    tmdbId: info.data?.tmdbId ?? null,
+    trailerUrl: trailer.data?.trailerUrl ?? null,
+    lookupLoading: info.loading,
+    loading,
+    retry: () => {
+      const failed = info.data?.incomplete || name.data?.incomplete || trailer.data?.incomplete
+      if (!loading && !name.loading && failed) setAttempt(attempt + 1)
+    },
   }
 }
