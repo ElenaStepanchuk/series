@@ -1,3 +1,4 @@
+import { separateBlocks, toLines } from '@/lib/html'
 import type { Show } from '@/types/show'
 
 export function getYear(premiered: string | null): string | null {
@@ -6,7 +7,8 @@ export function getYear(premiered: string | null): string | null {
 
 export function htmlToText(html: string | null): string {
   if (!html) return ''
-  return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+  const body = new DOMParser().parseFromString(separateBlocks(html), 'text/html').body
+  return toLines(body.textContent ?? '').join('\n')
 }
 
 /** Returns a copy sorted from the newest premiere to the oldest. Shows without a date go last. */

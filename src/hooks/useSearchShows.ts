@@ -24,8 +24,8 @@ async function findEnglish(
 
 /**
  * Ukrainian, with TMDB: TMDB searches Ukrainian titles. Each hit is mapped to a TVMaze show
- * through its IMDb id, and the matches are ranked by their Ukrainian title (the TVMaze name if
- * TMDB has no Ukrainian one).
+ * through its IMDb id, and the matches are ranked by the name TMDB found them by (the TVMaze
+ * name if that is not Cyrillic).
  */
 async function findUkrainianWithTmdb(
   query: string,
@@ -39,7 +39,7 @@ async function findUkrainianWithTmdb(
       try {
         const imdbId = await fetchImdbId(hit.id, signal)
         const show = imdbId ? await lookupShowByImdb(imdbId, signal) : null
-        return show ? { show, name: hit.ukrainianName ?? show.name } : null
+        return show ? { show, name: hit.matchedName ?? show.name } : null
       } catch (reason) {
         if (signal.aborted) throw reason
         return null

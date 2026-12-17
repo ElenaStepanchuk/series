@@ -1,5 +1,6 @@
 import { ExternalLink, ImageOff, LoaderCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { ShowDetailsDialog } from '@/components/ShowDetailsDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -63,7 +64,14 @@ export function ShowCard({ show }: { show: Show }) {
           </div>
         )}
       </CardContent>
-      <CardFooter>
+      <CardFooter className="flex-wrap gap-2">
+        <ShowDetailsDialog
+          show={show}
+          name={name}
+          tmdbId={tmdb.tmdbId}
+          tmdbLoading={tmdb.lookupLoading}
+          onOpen={tmdb.retry}
+        />
         {tmdb.trailerUrl ? (
           <Button asChild variant="outline" size="sm">
             <a href={tmdb.trailerUrl} target="_blank" rel="noopener noreferrer">

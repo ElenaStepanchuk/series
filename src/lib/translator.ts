@@ -51,7 +51,9 @@ function createTranslation(languagePair: LanguagePair) {
     const translator = await prepare()
     if (!translator) return null
     try {
-      const translated = await translator.translate(text)
+      // Line by line: the translator does not promise to keep line breaks.
+      const lines = await Promise.all(text.split('\n').map((line) => translator.translate(line)))
+      const translated = lines.join('\n')
       cache.set(text, translated)
       return translated
     } catch {
